@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>军棋对战（标准棋盘版）</title>
+<style>
+/* 基础样式 */
+*{box-sizing:border-box;margin:0;padding:0;font-family:Microsoft YaHei,sans-serif}
+body{background:#f4f6f8;padding:10px}
+.container{max-width:700px;margin:0 auto;background:#fff;border-radius:12px;padding:20px;box-shadow:0 2px 12px rgba(0,0,0,0.1)}
+.title{text-align:center;font-size:24px;font-weight:bold;margin-bottom:16px;color:#222}
+/* 按钮面板 */
+.btn-group{display:flex;justify-content:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.btn{padding:10px 20px;border:none;border-radius:8px;background:#1677ff;color:#fff;font-size:15px;cursor:pointer;transition:background 0.2s}
+.btn:hover{background:#096dd9}
+.btn:disabled{background:#d9d9d9;cursor:not-allowed;color:#8c8c8c}
+.btn-mode{background:#14c9c9}
+.btn-start{background:#52c1a6}
+/* 消息提示 */
+.msg-box{text-align:center;padding:12px;border-radius:8px;margin:10px 0;font-size:15px}
+.msg-info{background:#e6f7ff;color:#0066cc}
+.msg-success{background:#f0fff4;color:#008800}
+.msg-error{background:#fff1f0;color:#cc0000}
+.msg-warn{background:#fffbe6;color:#faad14}
+/* 模式选择面板 */
+.panel{display:none;text-align:center;padding:16px;border:2px solid #1677ff;border-radius:8px;margin:10px auto;max-width:500px;background:#f7fcff}
+.panel-title{font-size:16px;margin-bottom:12px;font-weight:bold}
+.mode-panel{border-color:#14c9c9;background:#f0fefe}
+.deploy-panel{border-color:#faad14;background:#fffbf5}
+.conn-panel{border-color:#ff7d00;background:#fff9f0}
+/* IP显示面板 */
+.ip-panel{display:none;text-align:center;padding:12px;border:2px solid #1677ff;border-radius:8px;margin:10px auto;max-width:400px;background:#f7fcff}
+.ip-text{font-size:20px;font-weight:bold;color:#1677ff;margin-top:4px}
+/* 信息栏 */
+.info-bar{display:flex;justify-content:space-between;max-width:650px;margin:10px auto;font-size:15px;padding:0 8px;flex-wrap:wrap;gap:10px}
+.info-bar div{flex:1;min-width:12px;text-align:center}
+.info-bar span{font-weight:bold;color:#1677ff}
+/* 核心：标准军棋棋盘（严格匹配你提供的图片） */
+.board-wrap{max-width:600px;margin:20px auto;position:relative}
+.board{
+  width:100%;
+  aspect-ratio: 5 / 7; /* 匹配图片的宽高比 */
+  background:#fdfbf6;
+  border:3px solid #333;
+  position:relative;
+  border-radius:4px;
+  overflow:hidden;
+}
+/* 棋盘格子样式 */
+.cell{
+  position:absolute;
+  width:20%; /* 5列，每列20% */
+  height:7.692%; /* 13行，每行约7.692% */
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:11px;
+  border:1px solid #999;
+  background:#fff;
+  z-index:1;
+  cursor:pointer;
+}
+.cell-selected{
+  background:#d4edda !important;
+  border:2px solid #28a745 !important;
+}
+/* 兵站 */
+.cell-station{
+  background:#fff;
+  border:1px solid #999;
+}
+/* 行营（圆形安全区） */
+.cell-camp{
+  background:#e0f0ff;
+  border:2px solid #0066cc;
+  border-radius:50%;
+  z-index:2;
+  font-weight:bold;
+  color:#0066cc;
+}
+/* 大本营（红色区域） */
+.cell-home{
+  background:#ff4444;
+  border:2px solid #cc0000;
+  color:white;
+  font-weight:bold;
+  z-index:2;
+}
+/* 前线区域 */
+.cell-front{
+  background:#f0f0f0;
+  border:2px solid #666;
+  font-weight:bold;
+  color:#333;
+}
+/* 铁路线 */
+.railway{
+  position:absolute;
+  background:repeating-linear-gradient(
+    -45deg, #333, #333 4px, transparent 4px, transparent 8px
+  );
+  z-index:3;
+}
+/* 公路线 */
+.road{
+  position:absolute;
+  background:#666;
+  height:1px;
+  z-index:2;
+}
+/* 棋子样式 */
+.piece{
+  position:absolute;
+  width:18%;
+  height:6.8%;
+  left:1%;
+  top:0.4%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:6px;
+  font-size:12px;
+  font-weight:bold;
+  border:2px solid #fff;
+  cursor:pointer;
+  z-index:5;
+  box-shadow:0 1px 4px rgba(0,0,0,0.2);
+  transition:transform 0.1s;
+}
+.piece-red{background:#e63946;color:#fff}
+.piece-black{background:#222;color:#fff}
+.piece-unknown{background:#bbb;color:#222;font-size:11px}
+.piece-selected{
+  transform:scale(1.1);
+  border:3px solid #ffc107;
+  box-shadow:0 0 10px rgba(255,193,7,0.8);
+}
+.piece-fixed{cursor:not-allowed;opacity:0.9}
+/* 排兵布阵提示 */
+.deploy-tips{
+  position:absolute;
+  top:10px;
+  left:10px;
+  background:rgba(0,0,0,0.7);
+  color:white;
+  padding:8px;
+  border-radius:6px;
+  font-size:12px;
+  z-index:100;
+  display:none;
+}
+/* 游戏结束弹窗 */
+.over-layer{
+  position:absolute;
+  top:0;
+  left:0;
+  width:100%;
+  height:100%;
+  background:rgba(0,0,0,0.7);
+  display:none;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  color:white;
+  z-index:999;
+  border-radius:4px;
+}
+.over-text{font-size:28px;font-weight:bold;margin-bottom:20px}
+.over-btn{padding:12px 24px;background:#1677ff;color:white;border:none;border-radius:8px;cursor:pointer;font-size:16px}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="title">军棋对战（标准棋盘版）</div>
+  <div class="btn-group">
+    <button class="btn btn-mode" id="btnModeSelect">选择玩法模式</button>
+    <button class="btn" id="btnHost">我是红方（主机）</button>
+    <button class="btn" id="btnClient">我是黑方（客户端）</button>
+    <button class="btn btn-start" id="btnStartGame" disabled>开始游戏</button>
+  </div>
+  <div class="msg-box msg-info" id="msgBox">请先选择玩法模式，再选择身份</div>
+  <div class="panel mode-panel" id="modePanel">
+    <div class="panel-title">选择对局玩法</div>
+    <button class="btn" onclick="setGameMode(1)">暗棋（线下经典，排兵布阵）</button>
+    <button class="btn" onclick="setGameMode(2)">明棋（新手入门，全可见）</button>
+    <button class="btn" onclick="setGameMode(3)">翻棋（线上主流，反扣翻棋）</button>
+  </div>
+  <div class="panel deploy-panel" id="deployPanel">
+    <div class="panel-title">暗棋排兵布阵（遵循布局规则）</div>
+    <div style="font-size:14px;color:#cc6600;margin-bottom:10px">
+      规则提示：<br>
+      1. 军旗必须放大本营（且仅能放一个） | 2. 炸弹不可放第一排 | 3. 地雷仅可放最后两排 | 4. 行营不可放任何棋子<br>
+      操作方式：点击棋子选择，再次点击目标格子放置
+    </div>
+    <button class="btn" onclick="startDeploy()">进入布阵界面</button>
+    <button class="btn" onclick="confirmDeploy()" disabled id="btnConfirmDeploy">确认布阵</button>
+  </div>
+  <div class="panel conn-panel" id="connPanel">
+    <div class="panel-title">选择通信信道</div>
+    <button class="btn" onclick="startHost(3)">WebSocket信道（模式3）</button>
+    <button class="btn" onclick="startHost(4)">蓝牙信道（模式4）</button>
+  </div>
+  <div class="ip-panel" id="ipPanel">
+    <div>主机局域网IP（客户端输入此IP）</div>
+    <div class="ip-text" id="ipText">192.168.1.100</div>
+  </div>
+  <div class="info-bar">
+    <div>当前玩法：<span id="showMode">未选择</span></div>
+    <div>当前回合：<span id="showTurn">未开始</span></div>
+    <div>通信模式：<span id="showConn">未选择</span></div>
+    <div>游戏状态：<span id="showStatus">未开始</span></div>
+  </div>
+  <div class="board-wrap">
+    <div class="board" id="board">
+      <div class="deploy-tips" id="deployTips">排兵布阵中：点击棋子选择，再次点击目标格子放置</div>
+      <div class="over-layer" id="overLayer">
+        <div class="over-text" id="overText">红方胜利！</div>
+        <button class="over-btn" onclick="restartGame()">重新开始</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===================== 全局核心配置 =====================
+const CONN_MODE = { WEBSOCKET:3, BLUETOOTH:4 }
+const GAME_MODE = { DARK:1, BRIGHT:2, FLIP:3 }
+const PIECE_RANK = {
+  '司令':10, '军长':9, '师长':8, '旅长':7, '团长':6,
+  '营长':5, '连长':4, '排长':3, '工兵':2, '炸弹':1,
+  '地雷':0, '军旗':-1
+}
+const PIECE_CONFIG = [
+  {name:'军旗', count:1, movable:false, deployRule:{mustHome:true}},
+  {name:'地雷', count:3, movable:false, deployRule:{onlyLastTwoRows:true}},
+  {name:'炸弹', count:2, movable:true, deployRule:{noFirstRow:true}},
+  {name:'司令', count:1, movable:true, deployRule:{}},
+  {name:'军长', count:1, movable:true, deployRule:{}},
+  {name:'师长', count:2, movable:true, deployRule:{}},
+  {name:'旅长', count:2, movable:true, deployRule:{}},
+  {name:'团长', count:2, movable:true, deployRule:{}},
+  {name:'营长', count:2, movable:true, deployRule:{}},
+  {name:'连长', count:3, movable:true, deployRule:{}},
+  {name:'排长', count:3, movable:true, deployRule:{}},
+  {name:'工兵', count:3, movable:true, deployRule:{}}
+]
+
+let gameMode = 0
+let connMode = 0
+let isHost = false
+let localIP = "127.0.0.1"
+let currentTurn = "red"
+let gameOver = false
+let selectedPiece = null
+let pieces = []
+let cells = []
+let isDeployPhase = false
+let deployComplete = false
+let cellWidth = 20
+let cellHeight = 100/13
+
+// ===================== 页面初始化 =====================
+window.onload = () => {
+  getLocalIP()
+  buildStandardBoard()
+  bindButtonEvents()
+}
+
+// ===================== 工具函数 =====================
+function showMessage(text, type = 'info') {
+  const msgBox = document.getElementById('msgBox')
+  msgBox.innerText = text
+  msgBox.className = `msg-box msg-${type}`
+  setTimeout(() => {
+    if (msgBox.innerText === text) {
+      msgBox.className = 'msg-box msg-info'
+      msgBox.innerText = '等待操作...'
+    }
+  }, 3000)
+}
+
+function updateStartButtonStatus() {
+  document.getElementById('btnStartGame').disabled = !deployComplete
+}
+
+function updateGameInfo() {
+  document.getElementById('showMode').innerText = gameMode === 1 ? '暗棋' : gameMode === 2 ? '明棋' : '翻棋'
+  document.getElementById('showTurn').innerText = currentTurn === 'red' ? '红方' : '黑方'
+  document.getElementById('showConn').innerText = connMode === 3 ? 'WebSocket' : connMode === 4 ? '蓝牙' : '未选择'
+  document.getElementById('showStatus').innerText = gameOver ? '游戏结束' : deployComplete ? '游戏中' : '布阵中'
+}
+
+function getLocalIP() {
+  localIP = '192.168.1.100'
+  document.getElementById('ipText').innerText = localIP
+}
+
+function restartGame() {
+  location.reload()
+}
+
+function showGameOver(winner) {
+  gameOver = true
+  const overText = document.getElementById('overText')
+  overText.innerText = `${winner === 'red' ? '红方' : '黑方'}胜利！`
+  document.getElementById('overLayer').style.display = 'flex'
+  updateGameInfo()
+}
+
+// ===================== 棋盘构建 =====================
+function buildStandardBoard() {
+  const board = document.getElementById('board')
+  board.innerHTML = ''
+  board.innerHTML = `
+    <div class="deploy-tips" id="deployTips">排兵布阵中：点击棋子可重新选择移动</div>
+    <div class="over-layer" id="overLayer">
+      <div class="over-text" id="overText">红方胜利！</div>
+      <button class="over-btn" onclick="restartGame()">重新开始</button>
+    </div>
+  `;
+  cells = []
+  cellWidth = 20
+  cellHeight = 100/13
+  let cellId = 0
+
+  const BOARD_LAYOUT = [
+    ['S','H','S','H','S'],
+    ['S','S','S','S','S'],
+    ['S','C','S','C','S'],
+    ['S','S','C','S','S'],
+    ['S','C','S','C','S'],
+    ['S','S','S','S','S'],
+    ['F','F','F','F','F'],
+    ['S','S','S','S','S'],
+    ['S','C','S','C','S'],
+    ['S','S','C','S','S'],
+    ['S','C','S','C','S'],
+    ['S','S','S','S','S'],
+    ['S','H','S','H','S']
+  ]
+
+  for (let row = 0; row < 13; row++) {
+    for (let col = 0; col < 5; col++) {
+      const cellType = BOARD_LAYOUT[row][col]
+      const cell = document.createElement('div')
+      cell.className = 'cell'
+      cell.style.left = `${col * cellWidth}%`
+      cell.style.top = `${row * cellHeight}%`
+      cell.style.width = `${cellWidth}%`
+      cell.style.height = `${cellHeight}%`
+      cell.dataset.type = cellType
+      cell.dataset.row = row
+      cell.dataset.col = col
+      cell.dataset.id = cellId
+
+      if (cellType === 'S') { cell.className += ' cell-station'; cell.innerText = '兵站' }
+      if (cellType === 'C') { cell.className += ' cell-camp'; cell.innerText = '行营' }
+      if (cellType === 'H') { cell.className += ' cell-home'; cell.innerText = '大本营' }
+      if (cellType === 'F') { cell.className += ' cell-front'; cell.innerText = (col===1)?'红\n方':(col===3)?'黑\n方':'前线' }
+
+      cell.onclick = () => {
+        if (isDeployPhase) handleDeployCellClick(cell)
+        else handleCellClick(cell)
+      }
+
+      board.appendChild(cell)
+      cells.push({ id:cellId, row, col, type:cellType, element:cell, isRedArea:row<6, isBlackArea:row>6, isPublicArea:row===6 })
+      cellId++
+    }
+  }
+}
+
+// ===================== 按钮事件 =====================
+function bindButtonEvents() {
+  document.getElementById('btnModeSelect').onclick = () => {
+    document.getElementById('modePanel').style.display = 'block'
+    showMessage('请选择游戏玩法模式','info')
+  }
+  document.getElementById('btnHost').onclick = () => {
+    isHost = true
+    document.getElementById('connPanel').style.display = 'block'
+    document.getElementById('ipPanel').style.display = 'block'
+    showMessage('你是红方（主机）','info')
+    updateGameInfo()
+  }
+  document.getElementById('btnClient').onclick = () => {
+    isHost = false
+    document.getElementById('connPanel').style.display = 'block'
+    document.getElementById('ipPanel').style.display = 'none'
+    showMessage('你是黑方（客户端）','info')
+    updateGameInfo()
+  }
+  document.getElementById('btnStartGame').onclick = () => {
+    if (!gameOver && deployComplete) {
+      showMessage('游戏开始！红方先行','success')
+      currentTurn = 'red'
+      updateGameInfo()
+      renderPieces()
+    }
+  }
+}
+
+function setGameMode(mode) {
+  gameMode = mode
+  document.getElementById('modePanel').style.display = 'none'
+  initPieces()
+  showMessage(`已选择${mode===1?'暗棋':mode===2?'明棋':'翻棋'}模式`,'success')
+  updateGameInfo()
+}
+
+function startHost(mode) {
+  connMode = mode
+  document.getElementById('connPanel').style.display = 'none'
+  showMessage(`已选择${mode===3?'WebSocket':'蓝牙'}信道`,'success')
+  updateGameInfo()
+}
+
+// ===================== 棋子初始化 =====================
+function initPieces() {
+  pieces = []
+  let pid = 0
+  PIECE_CONFIG.forEach(c=>{for(let i=0;i<c.count;i++)pieces.push({id:pid++,color:'red',name:c.name,row:-1,col:-1,isCaptured:false,isMovable:c.movable,isRevealed:gameMode===2,deployRule:c.deployRule})})
+  PIECE_CONFIG.forEach(c=>{for(let i=0;i<c.count;i++)pieces.push({id:pid++,color:'black',name:c.name,row:-1,col:-1,isCaptured:false,isMovable:c.movable,isRevealed:gameMode===2,deployRule:c.deployRule})})
+
+  if(gameMode===3){
+    deployFlipPieces();
+    deployComplete=true;
+    updateStartButtonStatus()
+  } else {
+    gameMode===1?showDeployPanel():autoDeployPieces();
+    deployComplete=gameMode===2;
+    updateStartButtonStatus()
+  }
+}
+
+function showDeployPanel() {
+  document.getElementById('deployPanel').style.display = 'block'
+  document.getElementById('deployTips').style.display = 'block'
+  isDeployPhase = true
+  showMessage('进入布阵，已落下的棋子可点击重新移动','info')
+}
+
+// ===================== 布阵：已落下棋子可重新选择移动 =====================
+function startDeploy() {
+  document.querySelectorAll('.piece').forEach(p=>p.remove())
+  const my = isHost?'red':'black'
+  my==='red' ? deployRedPiecesForDeploy() : deployBlackPiecesForDeploy()
+  showMessage('点击棋子（包括已落下的）可重新选择','info')
+}
+
+function deployRedPiecesForDeploy() {
+  const board = document.getElementById('board')
+  let sx = 5, sy = 70
+  pieces.filter(p=>p.color==='red').forEach((p,idx)=>{
+    if(p.element)p.element.remove()
+    const el = document.createElement('div')
+    el.className = 'piece piece-red'
+    el.innerText = p.name
+    if(p.row === -1 || p.col === -1){
+      el.style.left = `${sx + (idx%5)*18}%`
+      el.style.top = `${sy + Math.floor(idx/5)*7}%`
+    }else{
+      el.style.left = `${p.col*cellWidth+1}%`
+      el.style.top = `${p.row*cellHeight+0.4}%`
+    }
+    el.dataset.pieceId = p.id
+    el.onclick = e=>{e.preventDefault();handleDeployPieceClick(p)}
+    board.appendChild(el)
+    p.element = el
+  })
+}
+
+function deployBlackPiecesForDeploy() {
+  const board = document.getElementById('board')
+  let sx =5, sy=5
+  pieces.filter(p=>p.color==='black').forEach((p,idx)=>{
+    if(p.element)p.element.remove()
+    const el = document.createElement('div')
+    el.className = 'piece piece-black'
+    el.innerText = p.name
+    if(p.row === -1 || p.col === -1){
+      el.style.left = `${sx + (idx%5)*18}%`
+      el.style.top = `${sy + Math.floor(idx/5)*7}%`
+    }else{
+      el.style.left = `${p.col*cellWidth+1}%`
+      el.style.top = `${p.row*cellHeight+0.4}%`
+    }
+    el.dataset.pieceId = p.id
+    el.onclick = e=>{e.preventDefault();handleDeployPieceClick(p)}
+    board.appendChild(el)
+    p.element = el
+  })
+}
+
+function handleDeployPieceClick(piece) {
+  if(!isDeployPhase)return
+  if(selectedPiece && selectedPiece.element) selectedPiece.element.classList.remove('piece-selected')
+  selectedPiece = piece
+  if(piece.element) piece.element.classList.add('piece-selected')
+  showMessage(`已选中【${piece.name}】，可点新位置重新放置`,'info')
+}
+
+function handleDeployCellClick(cell) {
+  if(!isDeployPhase || !selectedPiece)return
+  const tr = +cell.dataset.row
+  const tc = +cell.dataset.col
+
+  if(!validateDeployRule(selectedPiece, tr, tc)){
+    showMessage('不符合布阵规则','error')
+    return
+  }
+
+  selectedPiece.row = -1
+  selectedPiece.col = -1
+  selectedPiece.row = tr
+  selectedPiece.col = tc
+  selectedPiece.element.style.left = `${tc*cellWidth+1}%`
+  selectedPiece.element.style.top = `${tr*cellHeight+0.4}%`
+  selectedPiece.element.classList.remove('piece-selected')
+  selectedPiece = null
+  showMessage('棋子已重新放置','success')
+  checkAllPiecesDeployed()
+}
+
+// ===================== 布阵规则 =====================
+function validateDeployRule(p, r, c) {
+  if(r<0||r>=13||c<0||c>=5)return false
+  const redSide = r<6, blackSide=r>6
+  if(p.color==='red'&&!redSide || p.color==='black'&&!blackSide)return false
+  const cell = cells.find(x=>x.row===r&&x.col===c)
+  if(!cell || cell.type==='C'||cell.type==='F')return false
+  
+  // 军旗必须放大本营
+  if(p.name === '军旗' && cell.type !== 'H') return false
+  
+  // 炸弹不能放第一排
+  if(p.name === '炸弹') {
+    if((p.color === 'red' && r === 0) || (p.color === 'black' && r === 12)) return false
+  }
+  
+  // 地雷：只能最后两排，不能放第一排
+  if(p.name === '地雷') {
+    // 红方：最后两排是 4、5 行，不能放 0 行
+    if(p.color === 'red') {
+      if(!(r === 1 || r === 0)) return false;
+    }
+    // 黑方：最后两排是 7、8 行，不能放 12 行
+    if(p.color === 'black') {
+      if(!(r === 11 || r === 12)) return false;
+    }
+  }
+
+  // 同一位置不能重复放子
+  const occ = pieces.some(x=>!x.isCaptured && x.row===r&&x.col===c&&x.color===p.color && x.id!==p.id)
+  if(occ)return false
+  return true
+}
+
+function checkAllPiecesDeployed() {
+  const my = isHost?'red':'black'
+  const myps = pieces.filter(p=>p.color===my)
+  const all = myps.every(p=>p.row!==-1&&p.col!==-1)
+  const flagOk = myps.some(p=>p.name==='军旗'&&p.row!==-1&&p.col!==-1&&cells.some(c=>c.row===p.row&&c.col===p.col&&c.type==='H'))
+  document.getElementById('btnConfirmDeploy').disabled = !(all&&flagOk)
+}
+
+function confirmDeploy() {
+  deployComplete = true
+  isDeployPhase = false
+  document.getElementById('deployPanel').style.display='none'
+  document.getElementById('deployTips').style.display='none'
+  if(gameMode===1){
+    const my = isHost?'red':'black'
+    pieces.forEach(p=>{
+      if(p.element){
+        if(p.color===my) {p.element.innerText=p.name;p.isRevealed=true}
+        else {p.element.remove();p.element=null;p.isRevealed=false}
+      }
+    })
+  }
+  showMessage('布阵完成','success')
+  updateStartButtonStatus()
+  updateGameInfo()
+}
+
+// ===================== 自动布局 & 翻棋布局 =====================
+function autoDeployPieces() {
+  pieces.forEach(p=>{p.row=-1;p.col=-1})
+  renderPieces()
+}
+
+function deployFlipPieces() {
+  const sts = cells.filter(c=>c.type==='S').map(c=>({r:c.row,c:c.col})).sort(()=>Math.random()-0.5)
+  pieces.forEach((p,i)=>{if(i<sts.length){p.row=sts[i].r;p.col=sts[i].c;p.isRevealed=false}})
+  renderPieces()
+}
+
+// ===================== 游戏中渲染与行棋 =====================
+function renderPieces() {
+  document.querySelectorAll('.piece').forEach(p=>p.remove())
+  const b=document.getElementById('board')
+  pieces.filter(p=>!p.isCaptured).forEach(p=>{
+    if(p.row===-1||p.col===-1)return
+    const el=document.createElement('div')
+    el.className=`piece ${p.color==='red'?'piece-red':'piece-black'}`
+    if(gameMode===2) el.innerText=p.name
+    else if(gameMode===1) el.innerText=(p.color===(isHost?'red':'black')||p.isRevealed)?p.name:'?'
+    else if(gameMode===3) el.innerText=p.isRevealed?p.name:'?'
+    if(!p.isMovable) el.classList.add('piece-fixed')
+    if((gameMode===1||gameMode===3) && !((gameMode===1&&p.color===(isHost?'red':'black'))||(p.isRevealed))) el.className='piece piece-unknown'
+    el.style.left=`${p.col*cellWidth+1}%`
+    el.style.top=`${p.row*cellHeight+0.4}%`
+    el.dataset.pieceId=p.id
+    el.onclick=e=>{e.preventDefault();handlePieceClick(e,p)}
+    b.appendChild(el)
+    p.element=el
+  })
+}
+
+function handlePieceClick(e,p) {
+  if(gameOver||!deployComplete)return
+  if(p.color!==currentTurn){showMessage('不是你的回合','warn');return}
+  if(!p.isMovable){showMessage('不可移动','info');return}
+  if(selectedPiece&&selectedPiece.element)selectedPiece.element.classList.remove('piece-selected')
+  cells.forEach(c=>c.element.classList.remove('cell-selected'))
+  selectedPiece=p
+  p.element.classList.add('piece-selected')
+  highlightMovableCells(p)
+}
+
+function highlightMovableCells(p) { cells.forEach(c=>{if(validateMove(p,+c.dataset.row,+c.dataset.col))c.element.classList.add('cell-selected')}) }
+
+function handleCellClick(cell) {
+  if(!selectedPiece||gameOver||!deployComplete)return
+  const tr=+cell.dataset.row,tc=+cell.dataset.col
+  if(!validateMove(selectedPiece,tr,tc)){cells.forEach(c=>c.element.classList.remove('cell-selected'));selectedPiece.element.classList.remove('piece-selected');selectedPiece=null;return}
+  const tgt=pieces.find(x=>!x.isCaptured&&x.row===tr&&x.col===tc&&x.color!==selectedPiece.color)
+  if(tgt){
+    const res=judgeBattle(selectedPiece,tgt)
+    if(res==='win'){tgt.isCaptured=true;if(tgt.name==='军旗'){gameOver=true;showGameOver(selectedPiece.color);return}}
+    if(res==='lose') selectedPiece.isCaptured=true
+    if(res==='draw'){selectedPiece.isCaptured=true;tgt.isCaptured=true}
+    if(gameMode===1)tgt.isRevealed=true
+  }
+  selectedPiece.row=tr;selectedPiece.col=tc
+  cells.forEach(c=>c.element.classList.remove('cell-selected'))
+  selectedPiece.element.classList.remove('piece-selected')
+  currentTurn=currentTurn==='red'?'black':'red'
+  selectedPiece=null
+  renderPieces()
+  updateGameInfo()
+}
+
+function validateMove(p,tr,tc) {
+  if(tr<0||tr>=13||tc<0||tc>=5)return false
+  const ce=cells.find(x=>x.row===tr&&x.col===tc)
+  if(!ce)return false
+  if(ce.type==='F'&&!pieces.some(x=>x.row===tr&&x.col===tc&&x.color!==p.color))return false
+  if(pieces.some(x=>!x.isCaptured&&x.row===tr&&x.col===tc&&x.color===p.color))return false
+  const dr=Math.abs(tr-p.row),dc=Math.abs(tc-p.col)
+  const road=(dr+dc)===1
+  let rail=false
+  if(p.name==='工兵')rail=(dr===0||dc===0)
+  else rail=(dr===0||dc===0)
+  return road||rail
+}
+
+function judgeBattle(a,d) {
+  if(d.name==='军旗')return'win'
+  if(a.name==='炸弹'||d.name==='炸弹')return'draw'
+  if(d.name==='地雷')return a.name==='工兵'?'win':'lose'
+  return PIECE_RANK[a.name]>PIECE_RANK[d.name]?'win':PIECE_RANK[a.name]<PIECE_RANK[d.name]?'lose':'draw'
+}
+</script>
+</body>
+</html>
